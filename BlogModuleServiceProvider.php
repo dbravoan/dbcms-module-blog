@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DbCms\Modules\Blog;
 
 use DbCms\Core\Blocks\Contracts\BlockRegistryInterface;
+use DbCms\Core\Capabilities\CapabilityRegistry;
 use DbCms\Core\Content\Contracts\EntitySchemaRegistryInterface;
 use DbCms\Core\Content\PublicSemanticRegistry;
 use DbCms\Core\Contracts\Services\LocalizationServiceInterface;
@@ -20,6 +21,7 @@ use DbCms\Core\Routing\FrontRoutePatterns;
 use DbCms\Core\Search\Contracts\SearchSourceRegistryInterface;
 use DbCms\Core\Search\SearchIndexer;
 use DbCms\Modules\Blog\Blocks\BlogPostsBlock;
+use DbCms\Modules\Blog\Capabilities\UpdatePostTags;
 use DbCms\Modules\Blog\Console\CommentPrivacyCommand;
 use DbCms\Modules\Blog\Contracts\BlogArticleReaderInterface;
 use DbCms\Modules\Blog\Contracts\BlogCatalogueReaderInterface;
@@ -131,6 +133,10 @@ class BlogModuleServiceProvider extends BaseModuleServiceProvider
         if ($this->app->bound(FilterModuleRegistry::class)) {
             $this->app->make(FilterModuleRegistry::class)->register(new BlogFilters);
         }
+
+        $this->app->make(CapabilityRegistry::class)->register(
+            $this->app->make(UpdatePostTags::class), module: 'blog', effect: 'publish',
+        );
 
         parent::boot();
     }

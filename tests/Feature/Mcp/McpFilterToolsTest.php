@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use DbCms\Core\Capabilities\ActorContext;
+use DbCms\Core\Capabilities\CapabilityExecutor;
 use DbCms\Core\Models\Market;
+use DbCms\Core\Models\User;
 use DbCms\Modules\Blog\Models\Category;
 use DbCms\Modules\Blog\Models\Post;
 use DbCms\Modules\Blog\Models\Tag;
@@ -131,3 +134,23 @@ test('agent category vocabularies use the selected market rather than request-gl
     expect(json_encode($local, JSON_THROW_ON_ERROR))->toContain('Selected market taxonomy');
     expect(json_encode($foreign, JSON_THROW_ON_ERROR))->not->toContain('Selected market taxonomy');
 })->with(['blog']);
+
+test('replacing published tags requires review and updates the public filter idempotently', function (): void {
+    $post = Post::published()->firstOrFail();
+    $input = ['id' => $post->getKey(), 'tags' => ['Nuevo tema', 'Nuevo tema']];
+    $tool = 'cms_blog_post_tags_update';
+    $reviewer = User::where('email', 'admin@db-cms.io')->sole();
+    $executor = app(CapabilityExecutor::class);
+    $unauthorized = new ActorContext(User::factory()->create()->id);
+    expect($executor->execute($tool, $input, $unauthorized))->toHaveKey('denied');
+
+    foreach ([$input, $input, ['id' => $post->getKey(), 'tags' => []]] as $arguments) {
+        mcpTestBindIdentity($reviewer);
+        $before = $post->tags()->pluck('slug')->all();
+        $pending = callMcpTool($tool, $arguments);
+        expect($pending['confirmation_required'])->toBeTrue()
+            ->and($post->tags()->pluck('slug')->all())->toBe($before);
+        mcpTestHumanApproval($pending, $reviewer);
+        expect($post->tags()->pluck('slug')->all())->toBe($arguments['tags'] === [] ? [] : ['nuevo-tema']);
+    }
+});
