@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.3
+
+- El RSS raíz usa el idioma público del mercado al seleccionar artículos, generar enlaces y guardar su caché. Funciona también cuando Laravel arranca en otro idioma.
+
 ## 0.0.2
 
 - Permite asignar o retirar por MCP las etiquetas de un artículo publicado con aprobación editorial.

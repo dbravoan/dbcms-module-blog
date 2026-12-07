@@ -24,6 +24,24 @@ beforeEach(function (): void {
     $this->slug = $this->publicPost->translations()->where('locale', 'es')->firstOrFail()->slug;
 });
 
+test('the RSS feed follows the default market language independently of the boot locale', function (): void {
+    app()->setLocale('en');
+    $this->publicPost->translations()->where('locale', 'en')->delete();
+
+    $response = $this->get('/feed.xml')->assertOk();
+    $response->assertHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    $feed = simplexml_load_string((string) $response->getContent());
+    expect((string) $feed->channel->language)->toBe('es')
+        ->and((string) $feed->channel->item->link)->toEndWith('/blog/'.$this->slug)
+        ->and((string) $feed->channel->item->guid)->toBe((string) $feed->channel->item->link);
+
+    $market = Market::where('code', 'es')->sole();
+    $market->update(['default_locale' => 'en']);
+    $second = simplexml_load_string((string) $this->get('/feed.xml')->assertOk()->getContent());
+    expect((string) $second->channel->language)->toBe('en')
+        ->and($second->channel->item->count())->toBe(0);
+});
+
 test('public comments cannot attach to another article or an unapproved parent', function (bool $sameArticle, bool $approved): void {
     $post = $this->publicPost;
     if (! $sameArticle) {

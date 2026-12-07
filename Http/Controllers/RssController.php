@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DbCms\Modules\Blog\Http\Controllers;
 
-use Closure;
 use DbCms\Core\Contracts\Services\LocalizationServiceInterface;
 use DbCms\Core\Contracts\Services\PublicContentDiscoveryInterface;
 use DbCms\Core\Http\Controllers\Controller;
@@ -12,7 +11,6 @@ use DbCms\Core\Models\Market;
 use DbCms\Core\Services\Cms\PageCacheService;
 use DbCms\Modules\Blog\Models\Post;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -28,19 +26,21 @@ final class RssController extends Controller
 
     public function __invoke(): Response
     {
-        $xml = (string) $this->remember(fn (): string => $this->build());
+        $market = $this->market();
+        $locale = $market === null
+            ? $this->localization->defaultLocale()
+            : $this->localization->resolveLocale(request(), $market)->code;
+        $xml = $this->remember($market, $locale);
 
         return response($xml, 200, [
             'Content-Type' => 'application/rss+xml; charset=utf-8',
         ]);
     }
 
-    private function build(): string
+    private function build(?Market $market, string $locale): string
     {
         $base = rtrim((string) config('app.url', 'http://localhost'), '/');
-        $locale = App::getLocale();
         $siteName = (string) config('cms.name', 'CMS');
-        $market = $this->market();
 
         $posts = [];
         if ($market !== null) {
@@ -87,23 +87,16 @@ final class RssController extends Controller
         return $market instanceof Market ? $market : $this->discovery->markets()->sortByDesc('is_default')->first();
     }
 
-    private function marketCode(): string
-    {
-        $market = $this->market();
-
-        return $market === null ? 'none' : (string) $market->code;
-    }
-
-    private function remember(callable $callback): string
+    private function remember(?Market $market, string $locale): string
     {
         try {
             return (string) Cache::remember(
-                sprintf('cms:rss:%s:%s:%s', $this->pageCache->visibilityVersion(), $this->marketCode(), App::getLocale()),
+                sprintf('cms:rss:%s:%s:%s', $this->pageCache->visibilityVersion(), $market->code ?? 'none', $locale),
                 $this->pageCache->ttl(),
-                Closure::fromCallable($callback)
+                fn (): string => $this->build($market, $locale)
             );
         } catch (\Throwable) {
-            return $callback();
+            return $this->build($market, $locale);
         }
     }
 }
